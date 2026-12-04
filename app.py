@@ -21,7 +21,7 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("🇵🇭 PH Philippine Barangay Spatial Locator")
+st.title("🇵🇭 Philippine Barangay Spatial Locator")
 
 st.markdown(
     """
@@ -49,6 +49,17 @@ MATCHED_FILL = "#42A5F5"
 # Currently selected barangay
 SELECTED_BORDER = "#0D47A1"
 SELECTED_FILL = "#1976D2"
+
+# Lookup statuses
+STATUS_MATCHED = "Matched"
+
+STATUS_OUTSIDE_COVERAGE = (
+    "Coordinates are outside PH coverage"
+)
+
+STATUS_INVALID_COORDINATES = (
+    "Invalid coordinates"
+)
 
 
 # ============================================================
@@ -108,6 +119,31 @@ def reset_results():
     st.session_state.selected_barangay_code = None
 
 
+def create_batch_template():
+    """
+    Create a blank CSV template for batch coordinate uploads.
+    """
+
+    template_df = pd.DataFrame(
+        columns=[
+            "Latitude",
+            "Longitude"
+        ]
+    )
+
+    template_csv = (
+        template_df
+        .to_csv(
+            index=False
+        )
+        .encode(
+            "utf-8-sig"
+        )
+    )
+
+    return template_csv
+
+
 def build_popup(
     barangay,
     city,
@@ -116,7 +152,8 @@ def build_popup(
     pcode
 ):
     """
-    Build HTML popup displayed when clicking map markers.
+    Build HTML popup displayed when clicking matched
+    map markers.
     """
 
     return f"""
@@ -126,6 +163,29 @@ def build_popup(
             <b>Province:</b> {province}<br>
             <b>Region:</b> {region}<br>
             <b>ADM4_PCODE:</b> {pcode}
+        </div>
+    """
+
+
+def build_outside_popup(
+    latitude,
+    longitude
+):
+    """
+    Build HTML popup for coordinates that are valid but
+    outside the loaded Philippine barangay coverage.
+    """
+
+    return f"""
+        <div style="font-size:13px;">
+            <b>Latitude:</b> {float(latitude):.6f}<br>
+            <b>Longitude:</b> {float(longitude):.6f}<br>
+            <b>Barangay:</b> N/A<br>
+            <b>City/Municipality:</b> N/A<br>
+            <b>Province:</b> N/A<br>
+            <b>Region:</b> N/A<br>
+            <b>ADM4_PCODE:</b> N/A<br>
+            <b>Status:</b> {STATUS_OUTSIDE_COVERAGE}
         </div>
     """
 
@@ -210,7 +270,9 @@ except Exception as error:
 # SIDEBAR
 # ============================================================
 
-st.sidebar.header("Input Options")
+st.sidebar.header(
+    "Input Options"
+)
 
 
 # ============================================================
@@ -256,50 +318,53 @@ BASEMAPS = {
 
     "OpenStreetMap": {
 
-        "tiles":
+        "tiles": (
             "https://{s}.tile.openstreetmap.org/"
-            "{z}/{x}/{y}.png",
+            "{z}/{x}/{y}.png"
+        ),
 
-        "attr":
-            '&copy; '
+        "attr": (
+            "&copy; "
             '<a href="https://www.openstreetmap.org/copyright">'
-            'OpenStreetMap contributors'
-            '</a>',
+            "OpenStreetMap contributors"
+            "</a>"
+        ),
 
         "max_zoom": 19
     },
 
     "OpenStreetMap HOT": {
 
-        "tiles":
+        "tiles": (
             "https://{s}.tile.openstreetmap.fr/hot/"
-            "{z}/{x}/{y}.png",
+            "{z}/{x}/{y}.png"
+        ),
 
-        "attr":
-            '&copy; '
+        "attr": (
+            "&copy; "
             '<a href="https://www.openstreetmap.org/copyright">'
-            'OpenStreetMap contributors'
-            '</a>, '
-            'Tiles style by Humanitarian '
-            'OpenStreetMap Team',
+            "OpenStreetMap contributors"
+            "</a>, "
+            "Tiles style by Humanitarian OpenStreetMap Team"
+        ),
 
         "max_zoom": 19
     },
 
     "OpenTopoMap": {
 
-        "tiles":
+        "tiles": (
             "https://{s}.tile.opentopomap.org/"
-            "{z}/{x}/{y}.png",
+            "{z}/{x}/{y}.png"
+        ),
 
-        "attr":
-            'Map data: '
-            '&copy; '
+        "attr": (
+            "Map data: &copy; "
             '<a href="https://www.openstreetmap.org/copyright">'
-            'OpenStreetMap contributors'
-            '</a> | '
-            'Map style: '
-            '&copy; OpenTopoMap',
+            "OpenStreetMap contributors"
+            "</a> | "
+            "Map style: &copy; OpenTopoMap"
+        ),
 
         "max_zoom": 17
     }
@@ -307,7 +372,9 @@ BASEMAPS = {
 
 
 selected_basemap = (
-    BASEMAPS[basemap_name]
+    BASEMAPS[
+        basemap_name
+    ]
 )
 
 
@@ -350,8 +417,8 @@ if input_mode == "Single Coordinate":
     if locate_button:
 
         point = Point(
-            lon,
-            lat
+            float(lon),
+            float(lat)
         )
 
         match = brgy_gdf[
@@ -359,6 +426,10 @@ if input_mode == "Single Coordinate":
                 point
             )
         ]
+
+        # ====================================================
+        # MATCH FOUND
+        # ====================================================
 
         if not match.empty:
 
@@ -386,9 +457,9 @@ if input_mode == "Single Coordinate":
                 match_row["ADM4_PCODE"]
             )
 
-            # ----------------------------------------
+            # ------------------------------------------------
             # SAVE TABLE RESULT
-            # ----------------------------------------
+            # ------------------------------------------------
 
             st.session_state.results_df = (
                 pd.DataFrame(
@@ -413,15 +484,18 @@ if input_mode == "Single Coordinate":
                                 province,
 
                             "Region":
-                                region
+                                region,
+
+                            "Lookup Status":
+                                STATUS_MATCHED
                         }
                     ]
                 )
             )
 
-            # ----------------------------------------
+            # ------------------------------------------------
             # SAVE MAP MARKER
-            # ----------------------------------------
+            # ------------------------------------------------
 
             popup_text = build_popup(
                 barangay,
@@ -443,20 +517,20 @@ if input_mode == "Single Coordinate":
                         popup_text,
 
                     "pcode":
-                        pcode
+                        pcode,
+
+                    "status":
+                        STATUS_MATCHED
                 }
             ]
 
-            # ----------------------------------------
+            # ------------------------------------------------
             # SAVE BARANGAY POLYGON
-            # ----------------------------------------
+            # ------------------------------------------------
 
             st.session_state.matched_barangay_codes = [
                 pcode
             ]
-
-            # Automatically treat single result
-            # as selected.
 
             st.session_state.selected_point = {
 
@@ -470,20 +544,104 @@ if input_mode == "Single Coordinate":
                     barangay,
 
                 "pcode":
-                    pcode
+                    pcode,
+
+                "status":
+                    STATUS_MATCHED
             }
 
             st.session_state.selected_barangay_code = (
                 pcode
             )
 
+        # ====================================================
+        # OUTSIDE PH COVERAGE
+        # ====================================================
+
         else:
 
-            reset_results()
+            st.session_state.results_df = (
+                pd.DataFrame(
+                    [
+                        {
+                            "Latitude":
+                                float(lat),
+
+                            "Longitude":
+                                float(lon),
+
+                            "ADM4_PCODE":
+                                "N/A",
+
+                            "Barangay":
+                                "N/A",
+
+                            "City/Municipality":
+                                "N/A",
+
+                            "Province":
+                                "N/A",
+
+                            "Region":
+                                "N/A",
+
+                            "Lookup Status":
+                                STATUS_OUTSIDE_COVERAGE
+                        }
+                    ]
+                )
+            )
+
+            outside_popup = (
+                build_outside_popup(
+                    lat,
+                    lon
+                )
+            )
+
+            st.session_state.markers_to_plot = [
+                {
+                    "lat":
+                        float(lat),
+
+                    "lon":
+                        float(lon),
+
+                    "popup":
+                        outside_popup,
+
+                    "pcode":
+                        "N/A",
+
+                    "status":
+                        STATUS_OUTSIDE_COVERAGE
+                }
+            ]
+
+            st.session_state.matched_barangay_codes = []
+
+            st.session_state.selected_point = {
+
+                "lat":
+                    float(lat),
+
+                "lon":
+                    float(lon),
+
+                "label":
+                    STATUS_OUTSIDE_COVERAGE,
+
+                "pcode":
+                    None,
+
+                "status":
+                    STATUS_OUTSIDE_COVERAGE
+            }
+
+            st.session_state.selected_barangay_code = None
 
             st.warning(
-                "The coordinate falls outside "
-                "the loaded barangay boundaries."
+                STATUS_OUTSIDE_COVERAGE
             )
 
 
@@ -499,6 +657,38 @@ else:
         "Upload Coordinate File"
     )
 
+    # ========================================================
+    # DOWNLOAD TEMPLATE
+    # This appears BEFORE the file uploader and remains
+    # available even when no file has been uploaded.
+    # ========================================================
+
+    template_csv = (
+        create_batch_template()
+    )
+
+    st.sidebar.download_button(
+        label="⬇️ Download Batch Template",
+        data=template_csv,
+        file_name="barangay_coordinate_template.csv",
+        mime="text/csv",
+        use_container_width=True,
+        help=(
+            "Download the required batch-upload "
+            "template containing Latitude and "
+            "Longitude columns."
+        )
+    )
+
+    st.sidebar.caption(
+        "Download the template, enter one coordinate "
+        "per row, then upload the completed file below."
+    )
+
+    # ========================================================
+    # FILE UPLOADER
+    # ========================================================
+
     uploaded_file = (
         st.sidebar.file_uploader(
             "Upload CSV or XLSX",
@@ -509,6 +699,10 @@ else:
         )
     )
 
+    # ========================================================
+    # NO FILE UPLOADED YET
+    # ========================================================
+
     if uploaded_file is None:
 
         st.session_state.batch_processed = (
@@ -518,6 +712,10 @@ else:
         st.session_state.uploaded_file_id = (
             None
         )
+
+    # ========================================================
+    # FILE HAS BEEN UPLOADED
+    # ========================================================
 
     else:
 
@@ -575,12 +773,19 @@ else:
         if input_df.empty:
 
             st.warning(
-                "The uploaded file contains "
-                "no records."
+                "The uploaded file contains no records."
             )
 
             st.stop()
 
+        if len(input_df.columns) < 2:
+
+            st.error(
+                "The uploaded file must contain at least "
+                "two columns for latitude and longitude."
+            )
+
+            st.stop()
 
         # ====================================================
         # DATA PREVIEW
@@ -598,7 +803,6 @@ else:
                 hide_index=True
             )
 
-
         # ====================================================
         # DETECT COORDINATE COLUMNS
         # ====================================================
@@ -613,7 +817,9 @@ else:
 
             for column in available_columns
 
-            if str(column).strip().lower()
+            if str(
+                column
+            ).strip().lower()
             in [
                 "latitude",
                 "lat",
@@ -627,7 +833,9 @@ else:
 
             for column in available_columns
 
-            if str(column).strip().lower()
+            if str(
+                column
+            ).strip().lower()
             in [
                 "longitude",
                 "long",
@@ -636,7 +844,6 @@ else:
                 "x"
             ]
         ]
-
 
         if latitude_candidates:
 
@@ -649,7 +856,6 @@ else:
         else:
 
             default_lat_index = 0
-
 
         if longitude_candidates:
 
@@ -669,30 +875,33 @@ else:
 
             default_lon_index = 0
 
-
         # ====================================================
         # COLUMN SELECTORS
         # ====================================================
 
-        lat_col = st.sidebar.selectbox(
-            "Select Latitude Column",
-            available_columns,
-            index=default_lat_index
+        lat_col = (
+            st.sidebar.selectbox(
+                "Select Latitude Column",
+                available_columns,
+                index=default_lat_index
+            )
         )
 
-        lon_col = st.sidebar.selectbox(
-            "Select Longitude Column",
-            available_columns,
-            index=default_lon_index
+        lon_col = (
+            st.sidebar.selectbox(
+                "Select Longitude Column",
+                available_columns,
+                index=default_lon_index
+            )
         )
 
-
-        process_button = st.sidebar.button(
-            "Process Batch",
-            type="primary",
-            use_container_width=True
+        process_button = (
+            st.sidebar.button(
+                "Process Batch",
+                type="primary",
+                use_container_width=True
+            )
         )
-
 
         # ====================================================
         # PROCESS BATCH
@@ -713,43 +922,84 @@ else:
                     input_df.copy()
                 )
 
-                # Unique source row ID ensures spatial
-                # join duplicates can be handled.
+                # -------------------------------------------------
+                # PRESERVE ORIGINAL ORDER
+                # -------------------------------------------------
 
-                working_df["_SOURCE_ROW_ID"] = (
-                    range(
-                        len(working_df)
+                working_df[
+                    "_SOURCE_ROW_ID"
+                ] = range(
+                    len(
+                        working_df
                     )
                 )
 
+                # -------------------------------------------------
+                # PRESERVE ORIGINAL INPUT VALUES
+                # -------------------------------------------------
 
-                # =================================================
-                # CONVERT COORDINATES
-                # =================================================
+                working_df[
+                    "_ORIGINAL_LATITUDE"
+                ] = (
+                    working_df[
+                        lat_col
+                    ]
+                )
 
-                working_df[lat_col] = (
+                working_df[
+                    "_ORIGINAL_LONGITUDE"
+                ] = (
+                    working_df[
+                        lon_col
+                    ]
+                )
+
+                # -------------------------------------------------
+                # CONVERT TO NUMERIC VALUES
+                # -------------------------------------------------
+
+                working_df[
+                    "_LATITUDE_NUMERIC"
+                ] = (
                     pd.to_numeric(
-                        working_df[lat_col],
+                        working_df[
+                            lat_col
+                        ],
                         errors="coerce"
                     )
                 )
 
-                working_df[lon_col] = (
+                working_df[
+                    "_LONGITUDE_NUMERIC"
+                ] = (
                     pd.to_numeric(
-                        working_df[lon_col],
+                        working_df[
+                            lon_col
+                        ],
                         errors="coerce"
                     )
                 )
 
-
-                # =================================================
-                # VALIDATE COORDINATES
-                # =================================================
+                # -------------------------------------------------
+                # VALIDATE GLOBAL LATITUDE/LONGITUDE
+                # -------------------------------------------------
 
                 valid_mask = (
 
                     working_df[
-                        lat_col
+                        "_LATITUDE_NUMERIC"
+                    ].notna()
+
+                    &
+
+                    working_df[
+                        "_LONGITUDE_NUMERIC"
+                    ].notna()
+
+                    &
+
+                    working_df[
+                        "_LATITUDE_NUMERIC"
                     ].between(
                         -90,
                         90
@@ -758,21 +1008,12 @@ else:
                     &
 
                     working_df[
-                        lon_col
+                        "_LONGITUDE_NUMERIC"
                     ].between(
                         -180,
                         180
                     )
-
                 )
-
-
-                invalid_count = int(
-                    (
-                        ~valid_mask
-                    ).sum()
-                )
-
 
                 valid_df = (
                     working_df[
@@ -780,50 +1021,60 @@ else:
                     ].copy()
                 )
 
+                invalid_df = (
+                    working_df[
+                        ~valid_mask
+                    ].copy()
+                )
 
-                if valid_df.empty:
-
-                    reset_results()
-
-                    st.error(
-                        "No valid coordinates "
-                        "were found."
+                invalid_count = (
+                    len(
+                        invalid_df
                     )
+                )
 
-                else:
+                st.session_state.batch_processed = (
+                    True
+                )
 
-                    st.session_state.batch_processed = (
-                        True
-                    )
+                st.session_state.selected_point = (
+                    None
+                )
 
-                    st.session_state.selected_point = (
-                        None
-                    )
+                st.session_state.selected_barangay_code = (
+                    None
+                )
 
-                    st.session_state.selected_barangay_code = (
-                        None
-                    )
+                output_list = []
 
+                markers = []
 
-                    # =================================================
-                    # CREATE POINT GEOMETRY
-                    # =================================================
+                matched_codes = []
+
+                # =================================================
+                # PROCESS VALID COORDINATES
+                # =================================================
+
+                if not valid_df.empty:
 
                     with st.spinner(
                         "Performing spatial lookup..."
                     ):
 
+                        # -----------------------------------------
+                        # CREATE POINT GEOMETRY
+                        # -----------------------------------------
+
                         geometry = (
                             gpd.points_from_xy(
                                 valid_df[
-                                    lon_col
+                                    "_LONGITUDE_NUMERIC"
                                 ],
                                 valid_df[
-                                    lat_col
+                                    "_LATITUDE_NUMERIC"
                                 ]
                             )
                         )
-
 
                         input_gdf = (
                             gpd.GeoDataFrame(
@@ -833,22 +1084,22 @@ else:
                             )
                         )
 
-
-                        # =================================================
+                        # -----------------------------------------
                         # SPATIAL JOIN
-                        # =================================================
+                        # -----------------------------------------
 
-                        joined = gpd.sjoin(
-                            input_gdf,
-                            brgy_gdf,
-                            how="left",
-                            predicate="within"
+                        joined = (
+                            gpd.sjoin(
+                                input_gdf,
+                                brgy_gdf,
+                                how="left",
+                                predicate="intersects"
+                            )
                         )
 
-
-                        # =================================================
-                        # REMOVE DUPLICATE JOIN RESULTS
-                        # =================================================
+                        # -----------------------------------------
+                        # ONE OUTPUT PER INPUT ROW
+                        # -----------------------------------------
 
                         joined = (
                             joined
@@ -862,29 +1113,35 @@ else:
                             .copy()
                         )
 
-
-                        output_list = []
-                        markers = []
-                        matched_codes = []
-
-
-                        # =================================================
+                        # =========================================
                         # BUILD OUTPUT
-                        # =================================================
+                        # =========================================
 
                         for _, row in (
                             joined.iterrows()
                         ):
 
                             lat_val = (
-                                row[lat_col]
+                                row[
+                                    "_LATITUDE_NUMERIC"
+                                ]
                             )
 
                             lon_val = (
-                                row[lon_col]
+                                row[
+                                    "_LONGITUDE_NUMERIC"
+                                ]
                             )
 
+                            source_row_id = (
+                                int(
+                                    row[
+                                        "_SOURCE_ROW_ID"
+                                    ]
+                                )
+                            )
 
+                            # Preserve all original uploaded fields.
                             result_row = {
 
                                 column:
@@ -894,40 +1151,111 @@ else:
 
                                 for column
                                 in input_df.columns
-
                             }
 
+                            has_barangay_match = (
 
-                            barangay = safe_value(
-                                row.get(
-                                    "ADM4_EN"
+                                pd.notna(
+                                    row.get(
+                                        "ADM4_PCODE"
+                                    )
                                 )
                             )
 
-                            city = safe_value(
-                                row.get(
-                                    "ADM3_EN"
-                                )
-                            )
+                            # -------------------------------------
+                            # MATCHED
+                            # -------------------------------------
 
-                            province = safe_value(
-                                row.get(
-                                    "ADM2_EN"
-                                )
-                            )
+                            if has_barangay_match:
 
-                            region = safe_value(
-                                row.get(
-                                    "ADM1_EN"
+                                barangay = (
+                                    safe_value(
+                                        row.get(
+                                            "ADM4_EN"
+                                        )
+                                    )
                                 )
-                            )
 
-                            pcode = safe_value(
-                                row.get(
-                                    "ADM4_PCODE"
+                                city = (
+                                    safe_value(
+                                        row.get(
+                                            "ADM3_EN"
+                                        )
+                                    )
                                 )
-                            )
 
+                                province = (
+                                    safe_value(
+                                        row.get(
+                                            "ADM2_EN"
+                                        )
+                                    )
+                                )
+
+                                region = (
+                                    safe_value(
+                                        row.get(
+                                            "ADM1_EN"
+                                        )
+                                    )
+                                )
+
+                                pcode = (
+                                    safe_value(
+                                        row.get(
+                                            "ADM4_PCODE"
+                                        )
+                                    )
+                                )
+
+                                lookup_status = (
+                                    STATUS_MATCHED
+                                )
+
+                                popup_text = (
+                                    build_popup(
+                                        barangay,
+                                        city,
+                                        province,
+                                        region,
+                                        pcode
+                                    )
+                                )
+
+                                matched_codes.append(
+                                    pcode
+                                )
+
+                            # -------------------------------------
+                            # OUTSIDE PH COVERAGE
+                            # -------------------------------------
+
+                            else:
+
+                                barangay = "N/A"
+
+                                city = "N/A"
+
+                                province = "N/A"
+
+                                region = "N/A"
+
+                                pcode = "N/A"
+
+                                lookup_status = (
+                                    STATUS_OUTSIDE_COVERAGE
+                                )
+
+                                popup_text = (
+                                    build_outside_popup(
+                                        lat_val,
+                                        lon_val
+                                    )
+                                )
+
+                            # -------------------------------------
+                            # BUILD RESULT ROW
+                            # -------------------------------------
 
                             result_row.update(
                                 {
@@ -955,94 +1283,208 @@ else:
                                         province,
 
                                     "Region":
-                                        region
+                                        region,
+
+                                    "Lookup Status":
+                                        lookup_status,
+
+                                    "_SOURCE_ROW_ID":
+                                        source_row_id
                                 }
                             )
-
 
                             output_list.append(
                                 result_row
                             )
 
+                            # -------------------------------------
+                            # ADD VALID COORDINATE TO MAP
+                            # -------------------------------------
 
-                            # =================================================
-                            # MAP RESULTS
-                            # =================================================
+                            markers.append(
+                                {
 
-                            if pcode != "N/A":
+                                    "lat":
+                                        float(
+                                            lat_val
+                                        ),
 
-                                popup_text = (
-                                    build_popup(
-                                        barangay,
-                                        city,
-                                        province,
-                                        region,
-                                        pcode
-                                    )
-                                )
+                                    "lon":
+                                        float(
+                                            lon_val
+                                        ),
 
+                                    "popup":
+                                        popup_text,
 
-                                markers.append(
-                                    {
+                                    "pcode":
+                                        pcode,
 
-                                        "lat":
-                                            float(
-                                                lat_val
-                                            ),
-
-                                        "lon":
-                                            float(
-                                                lon_val
-                                            ),
-
-                                        "popup":
-                                            popup_text,
-
-                                        "pcode":
-                                            pcode
-                                    }
-                                )
-
-
-                                matched_codes.append(
-                                    pcode
-                                )
-
-
-                        # =================================================
-                        # SAVE RESULTS
-                        # =================================================
-
-                        st.session_state.results_df = (
-                            pd.DataFrame(
-                                output_list
+                                    "status":
+                                        lookup_status
+                                }
                             )
-                        )
 
+                # =================================================
+                # INVALID COORDINATES
+                # =================================================
 
-                        st.session_state.markers_to_plot = (
-                            markers
-                        )
+                for _, row in (
+                    invalid_df.iterrows()
+                ):
 
+                    result_row = {
 
-                        # Deduplicate barangays
-
-                        st.session_state.matched_barangay_codes = (
-                            list(
-                                dict.fromkeys(
-                                    matched_codes
-                                )
+                        column:
+                            row.get(
+                                column
                             )
+
+                        for column
+                        in input_df.columns
+                    }
+
+                    result_row.update(
+                        {
+
+                            "Latitude":
+                                row[
+                                    "_ORIGINAL_LATITUDE"
+                                ],
+
+                            "Longitude":
+                                row[
+                                    "_ORIGINAL_LONGITUDE"
+                                ],
+
+                            "ADM4_PCODE":
+                                "N/A",
+
+                            "Barangay":
+                                "N/A",
+
+                            "City/Municipality":
+                                "N/A",
+
+                            "Province":
+                                "N/A",
+
+                            "Region":
+                                "N/A",
+
+                            "Lookup Status":
+                                STATUS_INVALID_COORDINATES,
+
+                            "_SOURCE_ROW_ID":
+                                int(
+                                    row[
+                                        "_SOURCE_ROW_ID"
+                                    ]
+                                )
+                        }
+                    )
+
+                    output_list.append(
+                        result_row
+                    )
+
+                # =================================================
+                # SAVE RESULTS
+                # =================================================
+
+                if output_list:
+
+                    results_output_df = (
+                        pd.DataFrame(
+                            output_list
                         )
-
-
-                    if invalid_count > 0:
-
-                        st.warning(
-                            f"{invalid_count:,} "
-                            f"record(s) were excluded "
-                            f"due to invalid coordinates."
+                        .sort_values(
+                            "_SOURCE_ROW_ID"
                         )
+                        .drop(
+                            columns=[
+                                "_SOURCE_ROW_ID"
+                            ],
+                            errors="ignore"
+                        )
+                        .reset_index(
+                            drop=True
+                        )
+                    )
+
+                    st.session_state.results_df = (
+                        results_output_df
+                    )
+
+                else:
+
+                    st.session_state.results_df = (
+                        pd.DataFrame()
+                    )
+
+                st.session_state.markers_to_plot = (
+                    markers
+                )
+
+                st.session_state.matched_barangay_codes = (
+                    list(
+                        dict.fromkeys(
+                            matched_codes
+                        )
+                    )
+                )
+
+                # =================================================
+                # RESULT COUNTS
+                # =================================================
+
+                matched_count = (
+                    sum(
+                        1
+                        for result
+                        in output_list
+                        if result.get(
+                            "Lookup Status"
+                        )
+                        == STATUS_MATCHED
+                    )
+                )
+
+                outside_count = (
+                    sum(
+                        1
+                        for result
+                        in output_list
+                        if result.get(
+                            "Lookup Status"
+                        )
+                        == STATUS_OUTSIDE_COVERAGE
+                    )
+                )
+
+                st.success(
+                    f"Batch processing completed. "
+                    f"{matched_count:,} matched, "
+                    f"{outside_count:,} outside PH coverage, "
+                    f"and {invalid_count:,} invalid."
+                )
+
+                if outside_count > 0:
+
+                    st.warning(
+                        f"{outside_count:,} record(s) had "
+                        f"valid coordinates but did not fall "
+                        f"within the loaded Philippine "
+                        f"barangay boundaries."
+                    )
+
+                if invalid_count > 0:
+
+                    st.warning(
+                        f"{invalid_count:,} record(s) contained "
+                        f"missing, non-numeric, or out-of-range "
+                        f"coordinate values."
+                    )
 
 
 # ============================================================
@@ -1068,7 +1510,10 @@ matched_barangay_codes = (
 
 map_col, table_col = (
     st.columns(
-        [1.3, 1],
+        [
+            1.3,
+            1
+        ],
         gap="large"
     )
 )
@@ -1085,25 +1530,28 @@ with table_col:
         "📋 Tabular Results"
     )
 
-
     if not results_df.empty:
 
         row_count = (
-            len(results_df)
+            len(
+                results_df
+            )
         )
 
-        table_height = min(
-            max(
-                90
-                + (
-                    row_count
-                    * 35
+        table_height = (
+            min(
+                max(
+                    90
+                    +
+                    (
+                        row_count
+                        * 35
+                    ),
+                    160
                 ),
-                160
-            ),
-            650
+                650
+            )
         )
-
 
         table_event = (
             st.dataframe(
@@ -1117,7 +1565,6 @@ with table_col:
             )
         )
 
-
         # ====================================================
         # HANDLE TABLE SELECTION
         # ====================================================
@@ -1127,7 +1574,6 @@ with table_col:
             .selection
             .rows
         )
-
 
         if selected_rows:
 
@@ -1140,7 +1586,6 @@ with table_col:
                     row_index
                 ]
             )
-
 
             selected_lat = (
                 selected_row.get(
@@ -1160,7 +1605,13 @@ with table_col:
                 )
             )
 
+            selected_status = (
+                selected_row.get(
+                    "Lookup Status"
+                )
+            )
 
+            # Invalid coordinates cannot be mapped.
             if (
                 pd.notna(
                     selected_lat
@@ -1169,35 +1620,91 @@ with table_col:
                 pd.notna(
                     selected_lon
                 )
+                and
+                selected_status
+                != STATUS_INVALID_COORDINATES
             ):
 
-                st.session_state.selected_point = {
+                try:
 
-                    "lat":
+                    selected_lat = (
                         float(
                             selected_lat
-                        ),
+                        )
+                    )
 
-                    "lon":
+                    selected_lon = (
                         float(
                             selected_lon
-                        ),
+                        )
+                    )
 
-                    "label":
-                        selected_row.get(
-                            "Barangay",
-                            ""
-                        ),
+                    st.session_state.selected_point = {
 
-                    "pcode":
+                        "lat":
+                            selected_lat,
+
+                        "lon":
+                            selected_lon,
+
+                        "label":
+                            selected_row.get(
+                                "Barangay",
+                                ""
+                            ),
+
+                        "pcode":
+                            (
+                                selected_pcode
+                                if selected_status
+                                == STATUS_MATCHED
+                                else None
+                            ),
+
+                        "status":
+                            selected_status
+                    }
+
+                    if (
+                        selected_status
+                        == STATUS_MATCHED
+                        and
                         selected_pcode
-                }
+                        != "N/A"
+                    ):
 
+                        st.session_state.selected_barangay_code = (
+                            selected_pcode
+                        )
 
-                st.session_state.selected_barangay_code = (
-                    selected_pcode
+                    else:
+
+                        st.session_state.selected_barangay_code = (
+                            None
+                        )
+
+                except (
+                    TypeError,
+                    ValueError
+                ):
+
+                    st.session_state.selected_point = (
+                        None
+                    )
+
+                    st.session_state.selected_barangay_code = (
+                        None
+                    )
+
+            else:
+
+                st.session_state.selected_point = (
+                    None
                 )
 
+                st.session_state.selected_barangay_code = (
+                    None
+                )
 
         # ====================================================
         # DOWNLOAD RESULTS
@@ -1213,7 +1720,6 @@ with table_col:
             )
         )
 
-
         st.download_button(
             label="⬇️ Download Results as CSV",
             data=csv_data,
@@ -1223,7 +1729,6 @@ with table_col:
             mime="text/csv",
             use_container_width=True
         )
-
 
     else:
 
@@ -1251,7 +1756,6 @@ with map_col:
         "🗺️ Interactive Map"
     )
 
-
     selected_point = (
         st.session_state.selected_point
     )
@@ -1259,7 +1763,6 @@ with map_col:
     selected_barangay_code = (
         st.session_state.selected_barangay_code
     )
-
 
     # ========================================================
     # DEFAULT MAP POSITION
@@ -1272,7 +1775,6 @@ with map_col:
     zoom_start = (
         DEFAULT_MAP_ZOOM
     )
-
 
     if selected_point is not None:
 
@@ -1289,7 +1791,6 @@ with map_col:
 
         zoom_start = 15
 
-
     # ========================================================
     # CREATE MAP
     # ========================================================
@@ -1301,7 +1802,6 @@ with map_col:
         control_scale=True,
         prefer_canvas=True
     )
-
 
     # ========================================================
     # BASEMAP
@@ -1328,7 +1828,6 @@ with map_col:
         control=False
     ).add_to(m)
 
-
     # ========================================================
     # GET MATCHED BARANGAY POLYGONS
     # ========================================================
@@ -1338,7 +1837,6 @@ with map_col:
             0:0
         ].copy()
     )
-
 
     if matched_barangay_codes:
 
@@ -1359,7 +1857,6 @@ with map_col:
             .copy()
         )
 
-
     # ========================================================
     # DRAW BARANGAY BOUNDARIES
     # ========================================================
@@ -1377,10 +1874,6 @@ with map_col:
                 ]
             )
 
-
-            # Determine whether the polygon
-            # is the currently selected barangay.
-
             is_selected = (
 
                 selected_barangay_code
@@ -1396,7 +1889,6 @@ with map_col:
                     selected_barangay_code
                 )
             )
-
 
             # =================================================
             # POLYGON COLORS
@@ -1430,7 +1922,6 @@ with map_col:
 
                 fill_opacity = 0.18
 
-
             # =================================================
             # ONE-ROW GEODATAFRAME
             # =================================================
@@ -1445,9 +1936,8 @@ with map_col:
                 )
             )
 
-
             # =================================================
-            # BARANGAY TOOLTIP
+            # BARANGAY NAMES
             # =================================================
 
             barangay_name = (
@@ -1482,6 +1972,9 @@ with map_col:
                 )
             )
 
+            # =================================================
+            # POLYGON TOOLTIP
+            # =================================================
 
             polygon_tooltip = (
                 folium.GeoJsonTooltip(
@@ -1504,22 +1997,22 @@ with map_col:
                 )
             )
 
-
             # =================================================
             # POLYGON POPUP
             # =================================================
 
-            polygon_popup = folium.Popup(
-                build_popup(
-                    barangay_name,
-                    city_name,
-                    province_name,
-                    region_name,
-                    polygon_pcode
-                ),
-                max_width=350
+            polygon_popup = (
+                folium.Popup(
+                    build_popup(
+                        barangay_name,
+                        city_name,
+                        province_name,
+                        region_name,
+                        polygon_pcode
+                    ),
+                    max_width=350
+                )
             )
-
 
             # =================================================
             # ADD POLYGON TO MAP
@@ -1579,7 +2072,6 @@ with map_col:
                 zoom_on_click=False
             ).add_to(m)
 
-
     # ========================================================
     # DRAW PINS
     # ========================================================
@@ -1598,24 +2090,45 @@ with map_col:
             marker["pcode"]
         )
 
+        marker_status = (
+            marker.get(
+                "status",
+                STATUS_MATCHED
+            )
+        )
+
         popup_text = (
             marker["popup"]
         )
 
+        # ====================================================
+        # DEFAULT PIN STYLE
+        # ====================================================
 
-        # Default pin style
-        marker_color = "red"
-        marker_icon = "map-marker"
+        if (
+            marker_status
+            == STATUS_OUTSIDE_COVERAGE
+        ):
 
+            marker_color = "gray"
+
+            marker_icon = (
+                "exclamation-sign"
+            )
+
+        else:
+
+            marker_color = "red"
+
+            marker_icon = (
+                "map-marker"
+            )
 
         # ====================================================
         # SELECTED PIN
         # ====================================================
 
-        if (
-            selected_point
-            is not None
-        ):
+        if selected_point is not None:
 
             lat_difference = abs(
                 float(
@@ -1641,7 +2154,6 @@ with map_col:
                 )
             )
 
-
             if (
                 lat_difference
                 < 0.000001
@@ -1650,12 +2162,28 @@ with map_col:
                 < 0.000001
             ):
 
-                marker_color = "blue"
+                if (
+                    marker_status
+                    == STATUS_OUTSIDE_COVERAGE
+                ):
 
-                marker_icon = (
-                    "info-sign"
-                )
+                    marker_color = (
+                        "darkpurple"
+                    )
 
+                    marker_icon = (
+                        "exclamation-sign"
+                    )
+
+                else:
+
+                    marker_color = (
+                        "blue"
+                    )
+
+                    marker_icon = (
+                        "info-sign"
+                    )
 
         # ====================================================
         # ADD PIN
@@ -1683,21 +2211,20 @@ with map_col:
                 folium.Icon(
                     color=marker_color,
                     icon=marker_icon,
-                    prefix="fa"
+                    prefix="glyphicon"
                 )
             )
         ).add_to(m)
-
 
     # ========================================================
     # AUTOMATIC MAP ZOOM
     # ========================================================
 
+    # Selected matched barangay
     if (
         selected_point is not None
         and
-        selected_barangay_code
-        is not None
+        selected_barangay_code is not None
     ):
 
         selected_barangay_gdf = (
@@ -1713,7 +2240,6 @@ with map_col:
             ]
         )
 
-
         if not selected_barangay_gdf.empty:
 
             (
@@ -1725,7 +2251,6 @@ with map_col:
                 selected_barangay_gdf
                 .total_bounds
             )
-
 
             m.fit_bounds(
                 [
@@ -1745,7 +2270,27 @@ with map_col:
                 max_zoom=16
             )
 
+    # Selected valid coordinate outside PH coverage
+    elif selected_point is not None:
 
+        m.location = [
+
+            float(
+                selected_point[
+                    "lat"
+                ]
+            ),
+
+            float(
+                selected_point[
+                    "lon"
+                ]
+            )
+        ]
+
+        m.zoom_start = 10
+
+    # Multiple matched barangays
     elif not matched_barangays_gdf.empty:
 
         (
@@ -1757,7 +2302,6 @@ with map_col:
             matched_barangays_gdf
             .total_bounds
         )
-
 
         m.fit_bounds(
             [
@@ -1776,7 +2320,7 @@ with map_col:
             ]
         )
 
-
+    # Valid markers but no matched polygon
     elif len(
         markers_to_plot
     ) > 1:
@@ -1799,9 +2343,7 @@ with map_col:
 
             for marker
             in markers_to_plot
-
         ]
-
 
         m.fit_bounds(
             marker_bounds,
@@ -1810,7 +2352,6 @@ with map_col:
                 30
             ]
         )
-
 
     elif len(
         markers_to_plot
@@ -1831,14 +2372,30 @@ with map_col:
             ]
         ]
 
-        m.zoom_start = 14
+        if (
+            markers_to_plot[
+                0
+            ].get(
+                "status"
+            )
+            == STATUS_OUTSIDE_COVERAGE
+        ):
 
+            m.zoom_start = 10
+
+        else:
+
+            m.zoom_start = 14
 
     # ========================================================
     # MAP LEGEND
     # ========================================================
 
-    if matched_barangay_codes:
+    if (
+        markers_to_plot
+        or
+        matched_barangay_codes
+    ):
 
         legend_html = f"""
         <div
@@ -1887,9 +2444,6 @@ with map_col:
                 Map Legend
             </div>
 
-
-            <!-- MATCHED BARANGAY -->
-
             <div
                 style="
                     display:flex;
@@ -1915,9 +2469,6 @@ with map_col:
                 Matched barangay
 
             </div>
-
-
-            <!-- SELECTED BARANGAY -->
 
             <div
                 style="
@@ -1945,9 +2496,6 @@ with map_col:
 
             </div>
 
-
-            <!-- NORMAL PIN -->
-
             <div
                 style="
                     display:flex;
@@ -1965,12 +2513,38 @@ with map_col:
                     📍
                 </span>
 
-                Result location
+                Matched location
 
             </div>
 
+            <div
+                style="
+                    display:flex;
+                    align-items:center;
+                    margin-bottom:7px;
+                "
+            >
 
-            <!-- SELECTED PIN -->
+                <span
+                    style="
+                        width:15px;
+                        height:15px;
+                        border-radius:50%;
+                        display:inline-block;
+                        background:#808080;
+                        margin-left:2px;
+                        margin-right:10px;
+                        border:2px solid white;
+                        box-shadow:
+                            0 0 0 1px
+                            #616161;
+                    "
+                >
+                </span>
+
+                Outside PH coverage
+
+            </div>
 
             <div
                 style="
@@ -2003,25 +2577,43 @@ with map_col:
         </div>
         """
 
-
         m.get_root().html.add_child(
             folium.Element(
                 legend_html
             )
         )
 
-
     # ========================================================
     # RENDER MAP
     # ========================================================
+
+    selected_map_lat = (
+        selected_point[
+            "lat"
+        ]
+        if selected_point
+        is not None
+        else "none"
+    )
+
+    selected_map_lon = (
+        selected_point[
+            "lon"
+        ]
+        if selected_point
+        is not None
+        else "none"
+    )
 
     map_state_key = (
         "barangay_map_"
         f"{basemap_name}_"
         f"{selected_barangay_code}_"
-        f"{len(matched_barangay_codes)}"
+        f"{selected_map_lat}_"
+        f"{selected_map_lon}_"
+        f"{len(matched_barangay_codes)}_"
+        f"{len(markers_to_plot)}"
     )
-
 
     st_folium(
         m,
@@ -2030,8 +2622,6 @@ with map_col:
         key=map_state_key,
         returned_objects=[]
     )
-
-
 
 ### ---- END OF CURRENT VERSION ---- ###
 
