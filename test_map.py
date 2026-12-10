@@ -80,6 +80,45 @@ view_state = pdk.ViewState(
 deck = pdk.Deck(
     layers=[scatter_layer],
     initial_view_state=view_state,
+    map_style=pdk.map_styles.CARTO_DARK,
+    tooltip={
+        "html": (
+            "<b>{Location}</b><br/>"
+            "Latitude: {Latitude}<br/>"
+            "Longitude: {Longitude}"
+        ),
+        "style": {
+            "backgroundColor": "white",
+            "color": "black"
+        }
+    }
+)
+
+# ============================================================
+# RENDER MAP
+# ============================================================
+
+st.subheader("Interactive PyDeck Map")
+
+st.pydeck_chart(
+    deck,
+    use_container_width=True,
+    height=600
+)
+
+# ============================================================
+# SAMPLE DATA
+# ============================================================
+
+st.subheader("Sample Locations")
+
+st.dataframe(
+    locations,
+    use_container_width=True,
+    hide_index=True
+)
+
+st.success("PyDeck map component submitted for rendering.")
     
 
 
